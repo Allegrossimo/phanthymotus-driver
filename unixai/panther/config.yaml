@@ -119,7 +119,7 @@ plugins:
   arm_point:
     enabled: true
     # Enable only after clearance geometry and lift position/hold are verified.
-    allow_motion: false
+    allow_motion: true
     planner_python: /opt/panther-pink/bin/python
     # Configured gripper-centre box in base_link; not a measured reach envelope.
     # The forward x cap is approximately 10% below the 982 mm nominal reach.
