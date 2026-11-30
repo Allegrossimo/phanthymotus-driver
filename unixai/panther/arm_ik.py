@@ -117,6 +117,26 @@ def fk(request):
     }
 
 
+def check_collision(request):
+    from arm_collision import PantherCollision
+
+    settings = request["collision"]
+    checker = PantherCollision(request["urdf"], settings["clearance_m"], settings["floor_z_m"])
+    checker.check_path(request["collision_joints_rad"], request["lifting_m"],
+                       request["collision_waypoints"])
+    return {"collision_check": "clear"}
+
+
+def _check_arm_waypoints(request, waypoints):
+    if "collision" not in request:
+        return {}
+    snapshot = request["collision_joints_rad"]
+    names = SIDE_JOINTS[request["side"]]
+    path = [{"joints_rad": {**snapshot, **dict(zip(names, np.deg2rad(point)))},
+             "lifting_m": request["lifting_m"]} for point in waypoints]
+    return check_collision(dict(request, collision_waypoints=path))
+
+
 def plan(request):
     model, data, current, order, frame = _build(request)
     target_position = np.asarray(request["target_position"], dtype=float)
@@ -201,6 +221,7 @@ def plan(request):
         waypoints.append(np.rad2deg(q[order]).tolist())
 
     return {
+        **_check_arm_waypoints(request, waypoints),
         "frame": frame,
         "waypoints": waypoints,
         "waypoint_count": len(waypoints),
@@ -240,10 +261,12 @@ def plan_joints(request):
         if np.any(position < box_min - 1e-8) or np.any(position > box_max + 1e-8):
             raise ValueError("return path leaves configured workspace; no trajectory sent")
     pose = _pose_at(model, data, goal, frame)
+    waypoints = [np.rad2deg((current + delta * i / count)[order]).tolist()
+                 for i in range(1, count)] + [np.rad2deg(target).tolist()]
     return {
+        **_check_arm_waypoints(request, waypoints),
         "frame": frame,
-        "waypoints": [np.rad2deg((current + delta * i / count)[order]).tolist()
-                      for i in range(1, count + 1)],
+        "waypoints": waypoints,
         "waypoint_count": count,
         "target_position": pose.translation.tolist(),
         "target_rotation": pose.rotation.reshape(-1).tolist(),
@@ -261,6 +284,8 @@ def main():
             result = plan(request)
         elif action == "plan_joints":
             result = plan_joints(request)
+        elif action == "check_collision":
+            result = check_collision(request)
         else:
             raise ValueError(f"unknown planner action: {action}")
         print(json.dumps(result, allow_nan=False))
