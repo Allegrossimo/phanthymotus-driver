@@ -73,7 +73,7 @@ class ArmMovePointPlugin:
                 "additionalProperties": False,
                 "properties": {
                     "action": {"type": "string",
-                               "enum": ["start", "prepare", "info", "preview", "move", "preview_return", "return", "stop", "cancel"]},
+                               "enum": ["start", "info", "preview", "move", "preview_return", "return", "stop", "cancel"]},
                     "side": {"type": "string", "enum": ["left", "right"], "default": "left"},
                     "x": {"type": "number", "minimum": lower[0], "maximum": upper[0],
                           "description": f"X ∈ [{lower[0]:g}, {upper[0]:g}] m；base_link 绝对坐标，+前/-后。模型零位下垂：左约 0.15018，右约 0.13923。范围内仍需 preview 验证。"},
@@ -87,21 +87,21 @@ class ArmMovePointPlugin:
                                   "default": "回到上一位置",
                                   "description": "上一位置=本卡片最近一次已接受move前记录的关节姿态（重启不保留）；开机初始位置=配置的下垂初始化姿态，目前8关节全零，并非历史开机实测快照。lifting保持当前高度。"},
                 },
-                "x-action-params": {
-                    "start": {"params": ["side"]},
-                    "prepare": {"params": ["side"], "description": "Capture the initial gripper pose and reserve the arm"},
-                    "info": {"params": []},
-                    "preview": {"params": ["side", "x", "y", "z"],
-                                "description": "仅规划，不运动。" + geometry},
-                    "move": {"params": ["side", "x", "y", "z", "confirm_motion"],
-                             "description": "重新规划后执行；每段关节变化≤15°。" + geometry},
-                    "preview_return": {"params": ["side", "return_to"],
-                                       "description": "仅预览返回路径。使用已知关节目标，不锁定当前末端姿态、不需要XYZ；检查关节限位和夹爪中心路径，未做整臂避障。"},
-                    "return": {"params": ["side", "return_to", "confirm_motion"],
-                               "description": "返回上一位置或配置的开机下垂初始姿态。不需要XYZ，末端姿态随关节一起恢复；lifting不动，每段≤15°。路径检查失败则不运动；请先preview_return。"},
-                    "stop": {"params": []},
-                    "cancel": {"params": []},
-                },
+                 "x-action-params": {
+                     "start": {"params": ["side"]},
+                     "info": {"params": []},
+                     "preview": {"params": ["side", "x", "y", "z"],
+                                 "description": "自动记录当前夹爪姿态并占用手臂，然后仅规划、不运动。" + geometry},
+                     "move": {"params": ["side", "x", "y", "z", "confirm_motion"],
+                              "description": "重新规划后执行；每段关节变化≤15°。" + geometry},
+                     "preview_return": {"params": ["side", "return_to"],
+                                        "description": "仅预览返回路径。使用已知关节目标，不锁定当前末端姿态、不需要XYZ；检查关节限位和夹爪中心路径，未做整臂避障。"},
+                     "return": {"params": ["side", "return_to", "confirm_motion"],
+                                "description": "返回上一位置或配置的开机下垂初始姿态。不需要XYZ，末端姿态随关节一起恢复；lifting不动，每段≤15°。路径检查失败则不运动；请先preview_return。"},
+                     "stop": {"params": []},
+                     "cancel": {"params": [],
+                                "description": "结束调用：释放手臂、恢复前向位置控制器并清空本次任务。"},
+                 },
                 "x-resource": ["arm_l", "arm_r"],
                 "x-is-dangerous": True,
                 "x-completion": {"actions": ["move", "return"], "timeout": 75},
@@ -127,13 +127,14 @@ class ArmMovePointPlugin:
             return self.info()
         if action == "start":
             return self._start(args)
-        if action == "prepare":
-            with self._lock:
-                if (self._started and self._worker is None and not self._moved
-                        and args.get("side", self._side) == self._side):
-                    return self.info()
-                return self._start(args)
         if action == "preview":
+            # Record the initial pose and reserve the arm before planning, so a
+            # single preview button covers what used to be prepare + preview.
+            with self._lock:
+                if not self._started:
+                    self._start(args)
+                if self._worker is not None:
+                    raise RuntimeError("arm_move_to_point is moving; stop first")
             return self._preview(args)
         if action == "move":
             return self._move(args)
