@@ -4,8 +4,8 @@
 
 - 机器人：`10.100.129.74`（原生 arm64 构建）
 - 容器：`embodied-unixai-panther`
-- 镜像：`unixai-panther:point-261127-return`
-- 镜像 ID：`sha256:ca1434c78456b2c1dbdd75eaf06362c7bcb6ebf0ccdb47e1ada03002cfad5a24`
+- 镜像：`unixai-panther:point-261127-final3`
+- 镜像 ID：`sha256:53a4ddc666d1194bf97d03b1c78f6e7a5944e26ce7508354e3b6bb7de13a7b41`
 - 画布：<https://10.100.129.74:15678>
 - MCP：<http://10.100.129.74:15792/mcp>
 - 卡片：`arm_point`
@@ -27,10 +27,9 @@
 
 ## 使用
 
-1. `prepare`：选择 `left` 或 `right`，记录姿态并占用手臂。画布可能隐藏生命周期动作 `start`，因此提供显式 `prepare`；同侧已准备时重复调用不重置姿态。
-2. `preview`：输入 `base_link` 下的 x/y/z，单位 m，检查结果。
-3. `move`：同一侧与目标，传入 `confirm_motion: true`；当前配置 `allow_motion: true`。
-4. 运动完成后保持占用；使用 `cancel` 或 `stop` 恢复原控制器配置并释放占用。切换手臂或重新记录姿态前先取消，再 `prepare`。
+1. `preview`：输入 `base_link` 下的 x/y/z，单位 m；首次点击会自动记录当前夹爪姿态并占用手臂，然后只规划、不运动。
+2. `move`：同一侧与目标，传入 `confirm_motion: true`；当前配置 `allow_motion: true`。
+3. 运动完成后保持占用；使用 `cancel`（按钮文案“结束调用”）或 `stop` 恢复原控制器配置并释放占用。切换手臂或重新记录姿态前先结束调用，再次 `preview` 即可。
 
 卡片只限制夹爪中心工作空间和关节限位，不做整臂碰撞检测；底盘、head 与 lifting 保持静止由操作者保证。
 
@@ -41,7 +40,7 @@
 ```sh
 docker buildx build --network=host --load \
   --build-context common=/home/unix_ai/panther-point-src/common \
-  -t unixai-panther:point-261127-return \
+  -t unixai-panther:point-261127-final3 \
   /home/unix_ai/panther-point-src/unixai/panther
 ```
 
@@ -68,7 +67,7 @@ python3 /home/unix_ai/panther-point-src/local_image.py --rollback \
 
 已从线上 tools/list 确认 XYZ 的 description、minimum、maximum，以及 preview/move 的动作 description 已更新。
 模型手臂关节全零、夹爪模型张开时：左中心约 `(0.15018, 0.26824, h−0.19931)` m，右中心约 `(0.13923, −0.27576, h−0.19931)` m。
-这是模型零位参考，不保证等同于每次开机实际姿态；实际值读取 prepare/info。
+这是模型零位参考，不保证等同于每次开机实际姿态；实际值读取 preview/info。
 
 当前 URDF 的保守外包球必要条件：
 `(x−0.162991)²+(y−y0)²+(z−h−0.498)² ≤ 0.912²`。
@@ -85,7 +84,7 @@ python3 /home/unix_ai/panther-point-src/local_image.py --rollback \
 
 返回动作不需要 XYZ，也不锁定当前末端姿态；使用已知关节目标进行插值，检查限位、每段15°上限及1°间隔的夹爪中心工作空间采样。记录的上一姿态若仅有硬限位附近的微小编码器误差，会在既有反馈容差内收敛到限位内目标；不会扩大目标限位。无整臂碰撞检测。
 
-使用：选择 `preview_return`、side 和 return_to，返回 reachable 后选择 `return`，使用同一目标并设置 `confirm_motion=true`。完成后可 cancel 释放手臂；再 prepare 开始新的点位移动。
+使用：选择 `preview_return`、side 和 return_to，返回 reachable 后选择 `return`，使用同一目标并设置 `confirm_motion=true`。完成后可 cancel 释放手臂；再次 preview 即可开始新的点位移动。
 
 验证：左右臂离线返回规划与限位拒绝、上一位置缺失拒绝、历史记录跨cancel保留、lifting变化拒绝、并发返回拒绝均通过。部署后基于当前左臂反馈预览返回初始化姿态成功，共10段、约10秒；未执行实机返回运动。
 此次部署前的容器备份：`/home/unix_ai/panther-point-src/rollback-before-return/`。
