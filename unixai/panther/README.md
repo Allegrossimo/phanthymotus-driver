@@ -441,16 +441,17 @@ put the degree range first so narrow cards show the safety limit. The old
 
 ## Kinematic collision gate
 
-`arm_control` and `lifting` cards have a built-in self-collision and ground
-clearance gate. Geometry is fitted from the URDF inertial parameters
-(numpy-only, no mesh dependency) and checked at the target configuration
-before every command. With the default `clearance_m: 0.03`, a command is
-refused with the violating pair and distance when a target configuration would
-bring any two moveable links closer than the clearance, or when a wheel/link
-would drop below `floor_z_m`. The gate covers arm-vs-arm, arm-vs-body,
-gripper-vs-arm, and wheel-vs-floor pairs; head joints are excluded because
-they are not actuated by these cards. It can be disabled with
-`plugins.collision.enabled: false`.
+The `arm_control` card has a built-in self-collision and ground clearance
+gate. Geometry is fitted from the URDF inertial parameters (numpy-only, no
+mesh dependency) and checked at the target configuration before every command.
+With the default `clearance_m: 0.03`, a command is refused with the violating
+pair and distance when a target configuration would bring any two moveable
+links closer than the clearance, or when a wheel/link would drop below
+`floor_z_m`. The gate covers arm-vs-arm, arm-vs-body, gripper-vs-arm, and
+wheel-vs-floor pairs; head joints are excluded because they are not actuated
+by this card. Implementation is in `unixai/panther/collision.py`; the
+`lifting` card uses the same module for its own gate on a separate PR. The
+gate can be disabled with `plugins.collision.enabled: false`.
 
 Verification on the real robot (joint angles in radians, lift in metres):
 
@@ -460,10 +461,6 @@ checker = PantherCollision(urdf_text)
 checker.check_state(joints, lifting_m)          # None or list of violations
 checker.check_path(joints, lifting_m, waypoints)  # raises on any violation
 ```
-
-The lift range exposed to operators is the URDF kinematic range
-`0.0–0.84 m`; the configured `min_position_m` / `max_position_m` and the
-`lifting` card schema are clamped to this.
 
 ## Deliberately deferred
 

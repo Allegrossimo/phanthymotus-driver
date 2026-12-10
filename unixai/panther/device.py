@@ -1693,18 +1693,6 @@ class PantherDevice:
             raise RuntimeError("lifting limits are invalid; refusing motion")
         if not minimum <= position <= maximum:
             raise ValueError(f"position_m must be in [{minimum}, {maximum}]")
-        # Collision gate: check the target configuration before moving.
-        joint_msg, _ = self._get("joints")
-        current = {name: value for name, value in zip(joint_msg.name, joint_msg.position)} if joint_msg is not None else {}
-        violations = self._check_collision(current, position)
-        if violations:
-            checker = self._collision_checker()
-            raise RuntimeError(
-                f"lifting to {position:.3f} m rejected: collision clearance violated; "
-                f"first violation(s):\n  "
-                + "\n  ".join(f"{v['pair'][0]} / {v['pair'][1]}: {v['distance_m']:.4f} m < {checker.clearance:.4f} m"
-                              for v in violations[:3])
-            )
         message = JointState()
         message.header.stamp = self._node.get_clock().now().to_msg()
         message.name = [""]; message.position = [position]
